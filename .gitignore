@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.env
+local_dev.db
+uvicorn.log
+data/*.json

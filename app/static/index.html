@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>URL Shortener Test UI</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172026;
+      --muted: #5d6973;
+      --line: #d8dee4;
+      --panel: #ffffff;
+      --bg: #f4f7f9;
+      --accent: #0b7285;
+      --danger: #b42318;
+      --ok: #287d3c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+
+    header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--line);
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+
+    main {
+      width: min(1180px, calc(100% - 32px));
+      margin: 20px auto 40px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .wide { grid-column: 1 / -1; }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin: 10px 0 4px;
+    }
+
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px;
+      font: inherit;
+      background: #fff;
+    }
+
+    textarea {
+      min-height: 72px;
+      resize: vertical;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    button, a.button {
+      border: 0;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font: inherit;
+      cursor: pointer;
+      background: var(--accent);
+      color: white;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+    }
+
+    button.secondary, a.secondary { background: #475569; }
+    button.danger { background: var(--danger); }
+
+    pre {
+      margin: 0;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #0f1720;
+      color: #d7e2eb;
+      overflow: auto;
+      min-height: 180px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .status.ok { color: var(--ok); }
+    .status.error { color: var(--danger); }
+
+    .created-result {
+      margin-top: 14px;
+      padding: 12px;
+      border: 1px solid #8bd3a7;
+      border-radius: 6px;
+      background: #f0fbf4;
+    }
+
+    .short-url-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .short-url-row a {
+      color: var(--accent);
+      font-weight: 700;
+      word-break: break-all;
+    }
+
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; }
+      .row { grid-template-columns: 1fr; }
+      header { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>URL Shortener Test UI</h1>
+      <div class="status" id="healthStatus">Checking service...</div>
+    </div>
+    <a class="button secondary" href="/docs">Swagger</a>
+  </header>
+
+  <main>
+    <section>
+      <h2>Create Short URL</h2>
+      <label for="longUrl">Long URL</label>
+      <input id="longUrl" value="https://example.com/docs?source=ui">
+      <div class="row">
+        <div>
+          <label for="customAlias">Custom alias</label>
+          <input id="customAlias" placeholder="optional">
+        </div>
+        <div>
+          <label for="expiresAt">Expires at</label>
+          <input id="expiresAt" type="datetime-local">
+        </div>
+      </div>
+      <label for="title">Title</label>
+      <input id="title" placeholder="optional">
+      <label for="tags">Tags</label>
+      <input id="tags" placeholder="demo, campaign">
+      <div class="actions">
+        <button onclick="createUrl()">Create</button>
+      </div>
+      <div id="createdShortUrl" class="created-result" hidden>
+        <label>Short URL</label>
+        <div class="short-url-row">
+          <a id="createdShortUrlLink" href="#" target="_blank" rel="noopener"></a>
+          <button class="secondary" onclick="copyCreatedUrl()">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>API Key And Code</h2>
+      <label for="apiKey">API key</label>
+      <input id="apiKey" value="dev-local-key">
+      <label for="shortCode">Short code</label>
+      <input id="shortCode" placeholder="paste or create a code">
+      <div class="actions">
+        <button class="secondary" onclick="openRedirect()">Open redirect</button>
+        <button class="secondary" onclick="getMetadata()">Get metadata</button>
+        <button class="secondary" onclick="getAnalytics()">Get analytics</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Update Link</h2>
+      <label for="updateExpiresAt">New expiration</label>
+      <input id="updateExpiresAt" type="datetime-local">
+      <label for="updateTitle">New title</label>
+      <input id="updateTitle" placeholder="optional">
+      <div class="actions">
+        <button onclick="updateUrl(false)">Enable / update</button>
+        <button class="danger" onclick="updateUrl(true)">Disable</button>
+        <button class="danger" onclick="deleteUrl()">Delete</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick Security Check</h2>
+      <div class="actions">
+        <button class="secondary" onclick="tryUnsafe('javascript:alert(1)')">javascript:</button>
+        <button class="secondary" onclick="tryUnsafe('http://localhost')">localhost</button>
+        <button class="secondary" onclick="tryUnsafe('//evil.example')">protocol-relative</button>
+      </div>
+    </section>
+
+    <section class="wide">
+      <h2>Result</h2>
+      <pre id="output">{}</pre>
+    </section>
+  </main>
+
+  <script>
+    const output = document.getElementById("output");
+
+    function apiKeyHeaders() {
+      return {
+        "Content-Type": "application/json",
+        "X-API-Key": document.getElementById("apiKey").value
+      };
+    }
+
+    function show(data) {
+      output.textContent = JSON.stringify(data, null, 2);
+    }
+
+    function getCode() {
+      return document.getElementById("shortCode").value.trim();
+    }
+
+    function toIsoDateTime(inputId) {
+      const value = document.getElementById(inputId).value.trim();
+      if (!value) return undefined;
+      return new Date(value).toISOString();
+    }
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, options);
+      const text = await response.text();
+      let data = text;
+      try { data = text ? JSON.parse(text) : {}; } catch (_) {}
+      show({ status: response.status, body: data });
+      return { response, data };
+    }
+
+    async function createUrl() {
+      const tags = document.getElementById("tags").value
+        .split(",")
+        .map(tag => tag.trim())
+        .filter(Boolean);
+      const payload = {
+        longUrl: document.getElementById("longUrl").value,
+        title: document.getElementById("title").value || undefined,
+        tags
+      };
+      const alias = document.getElementById("customAlias").value.trim();
+      const expires = toIsoDateTime("expiresAt");
+      if (alias) payload.customAlias = alias;
+      if (expires) payload.expiresAt = expires;
+      const result = await request("/api/v1/urls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (result.response.ok && result.data.shortCode) {
+        document.getElementById("shortCode").value = result.data.shortCode;
+        const resultBox = document.getElementById("createdShortUrl");
+        const resultLink = document.getElementById("createdShortUrlLink");
+        resultLink.href = result.data.shortUrl;
+        resultLink.textContent = result.data.shortUrl;
+        resultBox.hidden = false;
+      }
+    }
+
+    async function copyCreatedUrl() {
+      const link = document.getElementById("createdShortUrlLink").href;
+      if (!link || link.endsWith("#")) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        show({ copied: link });
+      } catch (_) {
+        show({ shortUrl: link });
+      }
+    }
+
+    function openRedirect() {
+      const code = getCode();
+      if (!code) return show({ error: "Enter a short code first" });
+      window.open(`/${encodeURIComponent(code)}`, "_blank");
+    }
+
+    async function getMetadata() {
+      const code = getCode();
+      if (!code) return show({ error: "Enter a short code first" });
+      await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
+        headers: apiKeyHeaders()
+      });
+    }
+
+    async function getAnalytics() {
+      const code = getCode();
+      if (!code) return show({ error: "Enter a short code first" });
+      await request(`/api/v1/urls/${encodeURIComponent(code)}/analytics`, {
+        headers: apiKeyHeaders()
+      });
+    }
+
+    async function updateUrl(disabled) {
+      const code = getCode();
+      if (!code) return show({ error: "Enter a short code first" });
+      const payload = { disabled };
+      const expires = toIsoDateTime("updateExpiresAt");
+      const title = document.getElementById("updateTitle").value.trim();
+      if (expires) payload.expiresAt = expires;
+      if (title) payload.title = title;
+      await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
+        method: "PATCH",
+        headers: apiKeyHeaders(),
+        body: JSON.stringify(payload)
+      });
+    }
+
+    async function deleteUrl() {
+      const code = getCode();
+      if (!code) return show({ error: "Enter a short code first" });
+      await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
+        method: "DELETE",
+        headers: apiKeyHeaders()
+      });
+    }
+
+    async function tryUnsafe(url) {
+      document.getElementById("longUrl").value = url;
+      await createUrl();
+    }
+
+    async function checkHealth() {
+      const status = document.getElementById("healthStatus");
+      try {
+        const response = await fetch("/health");
+        status.textContent = response.ok ? "Service is running" : "Service check failed";
+        status.className = response.ok ? "status ok" : "status error";
+      } catch (_) {
+        status.textContent = "Service is not reachable";
+        status.className = "status error";
+      }
+    }
+
+    checkHealth();
+  </script>
+</body>
+</html>

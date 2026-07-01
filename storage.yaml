@@ -1,0 +1,13 @@
+storage:
+  json:
+    enabled: true
+    file: ./data/url_shortener.json
+
+  mysql:
+    enabled: true
+    host: <host_name>
+    port: <port>
+    database: url_shortener
+    user: <db_uname>
+    password: <db_pwd>
+    connect_timeout: 5

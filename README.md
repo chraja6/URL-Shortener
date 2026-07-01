@@ -16,6 +16,32 @@ FastAPI was chosen because it keeps the service compact, reviewable, and easy to
 - Browser UI at `/ui`.
 - Swagger UI at `/docs`.
 
+## Software Requirements
+
+Install these before running the application:
+
+- Windows 10 or Windows 11.
+- Python 3.11 or later.
+- Command Prompt, PowerShell, or Git Bash.
+- Microsoft Edge, Google Chrome, or another modern browser.
+- Git, if you want to clone, commit, or push the project.
+
+Required Python packages are installed from `requirements.txt`:
+
+- FastAPI: web application framework.
+- Uvicorn: local application server.
+- Pydantic Settings: environment and YAML-backed configuration support.
+- PyYAML: reads `storage.yaml`.
+- PyMySQL: connects to MySQL when MySQL storage is enabled.
+- cryptography: required by MySQL 8 authentication.
+- pytest, httpx, ruff, coverage: testing, API test client, linting, and coverage tools.
+
+Optional software:
+
+- MySQL Server 8.x: required only if using MySQL storage.
+- MySQL Workbench: optional UI tool for viewing MySQL databases and tables.
+- Docker Desktop: not required for this app. The app runs directly from Command Prompt.
+
 ## Install
 
 ```cmd

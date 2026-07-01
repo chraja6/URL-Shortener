@@ -1,10 +1,11 @@
+import re
 from datetime import UTC, datetime
 
 from app.config import Settings
 from app.entities import ShortURL
 from app.errors import AppError
 from app.repositories.url_repository import URLRepository
-from app.schemas import URLCreate, URLResponse, URLUpdate
+from app.schemas import AliasAvailabilityResponse, URLCreate, URLResponse, URLUpdate
 from app.services.code_generator import generate_short_code
 from app.storage import AliasCollisionError, StorageBackend
 from app.validators.alias_validator import validate_alias
@@ -21,6 +22,15 @@ def _aware(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value
+
+
+def _suggestion_seed(alias: str, min_length: int) -> str:
+    seed = re.sub(r"[^A-Za-z0-9]", "", alias.strip())
+    if not seed:
+        seed = "link"
+    if len(seed) < min_length:
+        seed = f"{seed}link"
+    return seed[:48]
 
 
 class URLService:
@@ -41,6 +51,74 @@ class URLService:
             updatedAt=entity.updated_at,
         )
 
+    def suggest_aliases(self, alias: str, limit: int = 3) -> list[str]:
+        seed = _suggestion_seed(alias, self.settings.alias_min_length)
+        candidate_templates = [
+            f"{seed}2",
+            f"{seed}2026",
+            f"{seed}link",
+            f"my{seed}",
+            f"go{seed}",
+            f"{seed}url",
+            f"{seed}now",
+            f"{seed}1",
+        ]
+        suggestions: list[str] = []
+        seen: set[str] = set()
+        for candidate in candidate_templates:
+            candidate = candidate[: self.settings.alias_max_length].strip("-_")
+            normalized = candidate.lower()
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            try:
+                validate_alias(
+                    candidate,
+                    min_length=self.settings.alias_min_length,
+                    max_length=self.settings.alias_max_length,
+                )
+            except AppError:
+                continue
+            if self.repo.get_by_code(candidate) is None:
+                suggestions.append(candidate)
+            if len(suggestions) >= limit:
+                break
+        return suggestions
+
+    def check_alias_availability(self, alias: str) -> AliasAvailabilityResponse:
+        alias = alias.strip()
+        try:
+            validate_alias(
+                alias,
+                min_length=self.settings.alias_min_length,
+                max_length=self.settings.alias_max_length,
+            )
+        except AppError as exc:
+            return AliasAvailabilityResponse(
+                alias=alias,
+                available=False,
+                reason=exc.code,
+                message=exc.message,
+                suggestions=self.suggest_aliases(alias),
+            )
+
+        if self.repo.get_by_code(alias) is not None:
+            return AliasAvailabilityResponse(
+                alias=alias,
+                available=False,
+                reason="alias_conflict",
+                message="This keyword is already registered. Use another keyword.",
+                suggestions=self.suggest_aliases(alias),
+            )
+
+        return AliasAvailabilityResponse(
+            alias=alias,
+            available=True,
+            reason=None,
+            message="This keyword is available.",
+            suggestions=[],
+        )
+
     def create_url(self, payload: URLCreate) -> URLResponse:
         long_url = validate_destination_url(payload.long_url, self.settings.url_max_length)
         expires_at = _aware(payload.expires_at)
@@ -48,11 +126,21 @@ class URLService:
             raise AppError(400, "invalid_expiration", "Expiration must be in the future")
 
         if payload.custom_alias:
-            short_code = validate_alias(
-                payload.custom_alias,
-                min_length=self.settings.alias_min_length,
-                max_length=self.settings.alias_max_length,
-            )
+            try:
+                short_code = validate_alias(
+                    payload.custom_alias,
+                    min_length=self.settings.alias_min_length,
+                    max_length=self.settings.alias_max_length,
+                )
+            except AppError as exc:
+                if exc.code == "reserved_alias":
+                    suggestions = ", ".join(self.suggest_aliases(payload.custom_alias))
+                    message = exc.message
+                    if suggestions:
+                        message = f"{message} Suggestions: {suggestions}"
+                    raise AppError(exc.status_code, exc.code, message) from exc
+                raise
+
             try:
                 return self._to_response(
                     self.repo.create(
@@ -64,7 +152,11 @@ class URLService:
                     )
                 )
             except AliasCollisionError as exc:
-                raise AppError(409, "alias_conflict", "Alias is already in use") from exc
+                suggestions = ", ".join(self.suggest_aliases(short_code))
+                message = "This keyword is already registered. Use another keyword."
+                if suggestions:
+                    message = f"{message} Suggestions: {suggestions}"
+                raise AppError(409, "alias_conflict", message) from exc
 
         for _ in range(self.settings.code_retry_limit):
             short_code = generate_short_code(self.settings.code_length)
@@ -123,4 +215,5 @@ class URLService:
         entity = self.repo.get_by_code(short_code)
         if entity is None or entity.deleted_at is not None:
             raise AppError(404, "not_found", "Short URL was not found")
-        self.repo.soft_delete(entity)
+        if not self.repo.delete(entity):
+            raise AppError(404, "not_found", "Short URL was not found")

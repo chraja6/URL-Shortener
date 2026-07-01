@@ -24,15 +24,28 @@ python -m pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Edit `.env` if needed:
+Edit `storage.yaml` for ConfigMap-style application settings. Environment variables
+override YAML and are the preferred way to supply Secret values in production.
 
-- `STORAGE_CONFIG_PATH`: YAML storage config path. Default: `./storage.yaml`
-- `DATA_FILE`: fallback JSON file path. Default: `./data/url_shortener.json`
-- `API_KEYS`: comma-separated API keys. Default for local testing: `dev-local-key`
-- `IP_HASH_SECRET`: secret used to hash client IPs for analytics.
+- `APP_CONFIG_PATH`: application YAML path. Default: `./storage.yaml`
+- `STORAGE_CONFIG_PATH`: storage YAML path. Defaults to `APP_CONFIG_PATH`
 - `BASE_URL`: public base URL used in create responses.
+- `PORT` / `APP_HOST`: runner bind settings.
+- `API_KEYS`: comma-separated API keys. Use a Secret in production.
+- `IP_HASH_SECRET`: analytics IP hashing secret. Use a Secret in production.
+
+Example production override:
+
+```cmd
+set APP_CONFIG_PATH=C:\app\config\storage.yaml
+set API_KEYS=replace-with-long-random-key
+set IP_HASH_SECRET=replace-with-long-random-secret
+set BASE_URL=https://short.example.com
+```
 
 ## Run From Command Prompt
+
+For step-by-step usage, see [user-guide.md](C:/Users/Poornachandar/Downloads/URL_Shortener/docs/user-guide.md).
 
 One-click Windows option:
 
@@ -130,6 +143,43 @@ curl -X DELETE http://localhost:8000/api/v1/urls/docs_demo -H "X-API-Key: dev-lo
 ## Storage Configuration
 
 Storage is selected from [storage.yaml](C:/Users/Poornachandar/Downloads/URL_Shortener/storage.yaml).
+
+The same YAML can also carry non-secret application configuration:
+
+```yaml
+app:
+  name: AI-Assisted URL Shortener
+  env: prod
+  base_url: https://short.example.com
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+security:
+  cors_allowed_origins:
+    - https://app.example.com
+  max_request_bytes: 8192
+
+validation:
+  url_max_length: 2048
+  alias_min_length: 3
+  alias_max_length: 64
+  code_length: 7
+  code_retry_limit: 8
+
+rate_limits:
+  create_per_minute: 30
+  analytics_per_minute: 60
+  redirect_per_minute: 120
+
+ui:
+  default_long_url: https://example.com/docs?source=ui
+```
+
+Keep `API_KEYS` and `IP_HASH_SECRET` in a Secret or environment variables for production.
+See [deployment-config.md](C:/Users/Poornachandar/Downloads/URL_Shortener/docs/deployment-config.md)
+for a ConfigMap and Secret example.
 
 Default JSON mode:
 

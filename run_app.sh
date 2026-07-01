@@ -2,10 +2,10 @@
 set -euo pipefail
 
 PORT="${PORT:-8000}"
+APP_HOST="${APP_HOST:-127.0.0.1}"
 APP_URL="http://127.0.0.1:${PORT}/ui"
-export STORAGE_CONFIG_PATH="${STORAGE_CONFIG_PATH:-./storage.yaml}"
-export DATA_FILE="${DATA_FILE:-./data/url_shortener.json}"
-export API_KEYS="${API_KEYS:-dev-local-key}"
+export APP_CONFIG_PATH="${APP_CONFIG_PATH:-./storage.yaml}"
+export STORAGE_CONFIG_PATH="${STORAGE_CONFIG_PATH:-${APP_CONFIG_PATH}}"
 export BASE_URL="${BASE_URL:-http://localhost:${PORT}}"
 export FORCE_JSON_STORAGE="${FORCE_JSON_STORAGE:-false}"
 
@@ -30,6 +30,18 @@ if [ "${storage_preflight}" = "3" ]; then
   echo
   echo "Storage configuration is invalid. Please fix storage.yaml and rerun this file."
   exit 1
+fi
+if [ "${storage_preflight}" = "4" ]; then
+  echo
+  echo "Your DB details are not configured completely."
+  read -r -p "Proceed with JSON storage instead? Type Y to continue or N to stop: " use_json
+  if [ "${use_json}" = "Y" ] || [ "${use_json}" = "y" ]; then
+    export FORCE_JSON_STORAGE="true"
+    echo "Continuing with JSON storage."
+  else
+    echo "Please configure DB details in storage.yaml and rerun run_app.sh."
+    exit 1
+  fi
 fi
 if [ "${storage_preflight}" = "2" ]; then
   echo
@@ -65,7 +77,7 @@ fi
 echo
 echo "[4/5] Starting application..."
 
-python -m uvicorn app.main:app --host 127.0.0.1 --port "${PORT}" &
+python -m uvicorn app.main:app --host "${APP_HOST}" --port "${PORT}" &
 SERVER_PID=$!
 
 echo "Waiting for service to start..."

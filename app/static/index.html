@@ -52,6 +52,7 @@
     }
 
     section {
+      position: relative;
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 8px;
@@ -80,6 +81,26 @@
       padding: 10px;
       font: inherit;
       background: #fff;
+    }
+
+    input.input-error, textarea.input-error {
+      border-color: #f1aaa3;
+      background: #fffafa;
+    }
+
+    .field-error {
+      margin-top: 4px;
+      color: var(--danger);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .field-error.ok {
+      color: var(--ok);
+    }
+
+    .field-error[hidden] {
+      display: none;
     }
 
     textarea {
@@ -138,6 +159,28 @@
     .status.ok { color: var(--ok); }
     .status.error { color: var(--danger); }
 
+    .validation-panel {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .validation-panel.ok {
+      border-color: #8bd3a7;
+      background: #f0fbf4;
+      color: var(--ok);
+    }
+
+    .validation-panel.error {
+      border-color: #f1aaa3;
+      background: #fff5f5;
+      color: var(--danger);
+    }
+
     .created-result {
       margin-top: 14px;
       padding: 12px;
@@ -179,23 +222,31 @@
     <section>
       <h2>Create Short URL</h2>
       <label for="longUrl">Long URL</label>
-      <input id="longUrl" value="https://example.com/docs?source=ui">
+      <input id="longUrl" placeholder="https://example.com/page">
+      <div id="longUrlError" class="field-error" hidden></div>
       <div class="row">
         <div>
           <label for="customAlias">Custom alias</label>
           <input id="customAlias" placeholder="optional">
+          <div id="customAliasError" class="field-error" hidden></div>
         </div>
         <div>
           <label for="expiresAt">Expires at</label>
           <input id="expiresAt" type="datetime-local">
+          <div id="expiresAtError" class="field-error" hidden></div>
         </div>
       </div>
       <label for="title">Title</label>
       <input id="title" placeholder="optional">
+      <div id="titleError" class="field-error" hidden></div>
       <label for="tags">Tags</label>
       <input id="tags" placeholder="demo, campaign">
+      <div id="tagsError" class="field-error" hidden></div>
       <div class="actions">
         <button onclick="createUrl()">Create</button>
+      </div>
+      <div id="createValidation" class="validation-panel">
+        Enter URL details to validate before creating.
       </div>
       <div id="createdShortUrl" class="created-result" hidden>
         <label>Short URL</label>
@@ -209,9 +260,11 @@
     <section>
       <h2>API Key And Code</h2>
       <label for="apiKey">API key</label>
-      <input id="apiKey" value="dev-local-key">
+      <input id="apiKey" type="password" autocomplete="off" placeholder="configured API key">
+      <div id="apiKeyError" class="field-error" hidden></div>
       <label for="shortCode">Short code</label>
       <input id="shortCode" placeholder="paste or create a code">
+      <div id="shortCodeError" class="field-error" hidden></div>
       <div class="actions">
         <button class="secondary" onclick="openRedirect()">Open redirect</button>
         <button class="secondary" onclick="getMetadata()">Get metadata</button>
@@ -223,13 +276,18 @@
       <h2>Update Link</h2>
       <label for="updateExpiresAt">New expiration</label>
       <input id="updateExpiresAt" type="datetime-local">
+      <div id="updateExpiresAtError" class="field-error" hidden></div>
       <label for="updateTitle">New title</label>
       <input id="updateTitle" placeholder="optional">
+      <div id="updateTitleError" class="field-error" hidden></div>
       <div class="actions">
         <button onclick="updateUrl(false)">Enable / update</button>
         <button class="danger" onclick="updateUrl(true)">Disable</button>
         <button class="danger" onclick="deleteUrl()">Delete</button>
       </div>
+      <div id="updateStatus" class="field-error" hidden></div>
+      <div id="disableStatus" class="field-error" hidden></div>
+      <div id="deleteStatus" class="field-error" hidden></div>
     </section>
 
     <section>
@@ -261,37 +319,250 @@
       output.textContent = JSON.stringify(data, null, 2);
     }
 
+    function showCreateValidation(message, state = "") {
+      const panel = document.getElementById("createValidation");
+      panel.textContent = message;
+      panel.className = `validation-panel ${state}`.trim();
+    }
+
+    function setFieldError(inputId, message) {
+      const input = document.getElementById(inputId);
+      const error = document.getElementById(`${inputId}Error`);
+      if (!input || !error) return;
+      input.classList.add("input-error");
+      error.classList.remove("ok");
+      error.textContent = message;
+      error.hidden = false;
+    }
+
+    function setFieldSuccess(inputId, message) {
+      const input = document.getElementById(inputId);
+      const error = document.getElementById(`${inputId}Error`);
+      if (!input || !error) return;
+      input.classList.remove("input-error");
+      error.classList.add("ok");
+      error.textContent = message;
+      error.hidden = false;
+    }
+
+    function clearFieldError(inputId) {
+      const input = document.getElementById(inputId);
+      const error = document.getElementById(`${inputId}Error`);
+      if (!input || !error) return;
+      input.classList.remove("input-error");
+      error.classList.remove("ok");
+      error.textContent = "";
+      error.hidden = true;
+    }
+
+    function clearCreateFieldErrors() {
+      ["longUrl", "customAlias", "expiresAt", "title", "tags"].forEach(clearFieldError);
+    }
+
+    function clearManagementFieldErrors() {
+      ["apiKey", "shortCode", "updateExpiresAt", "updateTitle"].forEach(clearFieldError);
+      clearActionStatuses();
+    }
+
+    function setActionStatus(statusId, message, ok = true) {
+      const status = document.getElementById(statusId);
+      status.textContent = message;
+      status.classList.toggle("ok", ok);
+      status.hidden = false;
+    }
+
+    function clearActionStatuses() {
+      ["updateStatus", "disableStatus", "deleteStatus"].forEach((statusId) => {
+        const status = document.getElementById(statusId);
+        status.textContent = "";
+        status.classList.remove("ok");
+        status.hidden = true;
+      });
+    }
+
+    function updateActionMessage(code, disabled, expires, title) {
+      if (disabled) return `Short URL "${code}" disabled successfully.`;
+      if (expires || title) return `Short URL "${code}" updated successfully.`;
+      return `Short URL "${code}" enabled successfully.`;
+    }
+
     function getCode() {
       return document.getElementById("shortCode").value.trim();
     }
 
-    function toIsoDateTime(inputId) {
+    function toIsoDateTime(inputId, requireFuture = false) {
       const value = document.getElementById(inputId).value.trim();
       if (!value) return undefined;
-      return new Date(value).toISOString();
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new Error("Choose a valid date and time.");
+      }
+      if (requireFuture && parsed <= new Date()) {
+        throw new Error("Choose a future date and time.");
+      }
+      return parsed.toISOString();
     }
 
-    async function request(path, options = {}) {
+    function validateLongUrl(value) {
+      const rawValue = value.trim();
+      if (!rawValue) return "Long URL is required.";
+      if (value !== rawValue) return "Long URL must not contain leading or trailing spaces.";
+      if (rawValue.length > 2048) return "Long URL must be 2048 characters or fewer.";
+      if (rawValue.startsWith("//")) return "Protocol-relative URLs are not allowed.";
+      if (/[\\\r\n\t]/.test(rawValue)) return "Long URL contains unsupported characters.";
+      let parsed;
+      try {
+        parsed = new URL(rawValue);
+      } catch (_) {
+        return "Enter a valid URL.";
+      }
+      if (!["http:", "https:"].includes(parsed.protocol)) {
+        return "Only http and https URLs are allowed.";
+      }
+      if (!parsed.hostname) return "Long URL host is required.";
+      if (parsed.username || parsed.password) return "Long URL must not include username or password.";
+      const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+      if (
+        host === "localhost" ||
+        host.endsWith(".localhost") ||
+        host.endsWith(".local") ||
+        host.endsWith(".internal") ||
+        host.endsWith(".home") ||
+        host.endsWith(".lan") ||
+        /^(127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0$)/.test(host) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+        host === "::1"
+      ) {
+        return "URL host is not allowed.";
+      }
+      return null;
+    }
+
+    function validateAlias(alias) {
+      if (!alias) return null;
+      if (alias !== alias.trim()) return "Alias must not contain leading or trailing spaces.";
+      if (alias.length < 3 || alias.length > 64) return "Alias must be between 3 and 64 characters.";
+      if (/[\/\\.]/.test(alias)) return "Alias must not contain slash, backslash, or dot.";
+      if (/%|\s/.test(alias)) return "Alias must not contain whitespace or encoded characters.";
+      if (!/^[A-Za-z0-9_-]+$/.test(alias)) {
+        return "Alias may only contain letters, numbers, dash, and underscore.";
+      }
+      return null;
+    }
+
+    function validateTitle(value) {
+      if (value.length > 200) return "Title must be 200 characters or fewer.";
+      return null;
+    }
+
+    function parseAndValidateTags(value) {
+      const tags = value
+        .split(",")
+        .map(tag => tag.trim())
+        .filter(Boolean);
+      if (tags.length > 10) {
+        return { error: "Use 10 tags or fewer.", tags };
+      }
+      const longTag = tags.find(tag => tag.length > 40);
+      if (longTag) {
+        return { error: `Tag "${longTag}" must be 40 characters or fewer.`, tags };
+      }
+      return { error: null, tags };
+    }
+
+    function validateApiKey() {
+      const apiKey = document.getElementById("apiKey").value.trim();
+      if (!apiKey) return "API key is required for this action.";
+      if (apiKey.length > 200) return "API key is too long.";
+      return null;
+    }
+
+    function validateShortCode(requiredMessage = "Enter a short code first.") {
+      const code = getCode();
+      if (!code) return requiredMessage;
+      return validateAlias(code);
+    }
+
+    function showValidationErrors(errors, panelUpdater = null) {
+      if (!errors.length) return false;
+      errors.forEach(error => setFieldError(error.field, error.message));
+      if (panelUpdater) panelUpdater(errors[0].message);
+      return true;
+    }
+
+    function availabilityMessage(data, fallbackAlias) {
+      const suggestions = Array.isArray(data?.suggestions) && data.suggestions.length
+        ? ` Suggestions: ${data.suggestions.join(", ")}`
+        : "";
+      if (data?.reason === "reserved_alias") {
+        return `Short URL was not created because "${fallbackAlias}" is reserved. Use another keyword.${suggestions}`;
+      }
+      if (data?.reason === "alias_conflict") {
+        return `This keyword is already registered. Use another keyword.${suggestions}`;
+      }
+      return `${data?.message || "This keyword cannot be used."}${suggestions}`;
+    }
+
+    async function checkAliasAvailability(alias) {
+      const result = await request(
+        `/api/v1/aliases/${encodeURIComponent(alias)}/availability`,
+        { headers: apiKeyHeaders() },
+        false
+      );
+      return result.data;
+    }
+
+    function validateCreateForm() {
+      clearCreateFieldErrors();
+      const errors = [];
+      const longUrl = document.getElementById("longUrl").value;
+      const alias = document.getElementById("customAlias").value.trim();
+      const title = document.getElementById("title").value.trim();
+      const tags = document.getElementById("tags").value;
+      const longUrlError = validateLongUrl(longUrl);
+      if (longUrlError) errors.push({ field: "longUrl", message: longUrlError });
+      const aliasError = validateAlias(alias);
+      if (aliasError) {
+        errors.push({ field: "customAlias", message: aliasError });
+      }
+      const titleError = validateTitle(title);
+      if (titleError) errors.push({ field: "title", message: titleError });
+      const tagResult = parseAndValidateTags(tags);
+      if (tagResult.error) errors.push({ field: "tags", message: tagResult.error });
+      try {
+        toIsoDateTime("expiresAt", true);
+      } catch (error) {
+        errors.push({ field: "expiresAt", message: error.message });
+      }
+      return { errors, tags: tagResult.tags };
+    }
+
+    async function request(path, options = {}, displayResult = true) {
       const response = await fetch(path, options);
       const text = await response.text();
       let data = text;
       try { data = text ? JSON.parse(text) : {}; } catch (_) {}
-      show({ status: response.status, body: data });
+      if (displayResult) show({ status: response.status, body: data });
       return { response, data };
     }
 
     async function createUrl() {
-      const tags = document.getElementById("tags").value
-        .split(",")
-        .map(tag => tag.trim())
-        .filter(Boolean);
+      const validation = validateCreateForm();
+      if (
+        showValidationErrors(
+          validation.errors,
+          (message) => showCreateValidation(message, "error")
+        )
+      ) {
+        return;
+      }
       const payload = {
-        longUrl: document.getElementById("longUrl").value,
-        title: document.getElementById("title").value || undefined,
-        tags
+        longUrl: document.getElementById("longUrl").value.trim(),
+        title: document.getElementById("title").value.trim() || undefined,
+        tags: validation.tags
       };
       const alias = document.getElementById("customAlias").value.trim();
-      const expires = toIsoDateTime("expiresAt");
+      const expires = toIsoDateTime("expiresAt", true);
       if (alias) payload.customAlias = alias;
       if (expires) payload.expiresAt = expires;
       const result = await request("/api/v1/urls", {
@@ -300,12 +571,31 @@
         body: JSON.stringify(payload)
       });
       if (result.response.ok && result.data.shortCode) {
+        clearCreateFieldErrors();
+        showCreateValidation("Validation passed. Short URL created.", "ok");
         document.getElementById("shortCode").value = result.data.shortCode;
         const resultBox = document.getElementById("createdShortUrl");
         const resultLink = document.getElementById("createdShortUrlLink");
         resultLink.href = result.data.shortUrl;
         resultLink.textContent = result.data.shortUrl;
         resultBox.hidden = false;
+      } else {
+        const message = result.data?.error?.message || "Create request failed.";
+        if (["reserved_alias", "alias_conflict", "invalid_alias"].includes(result.data?.error?.code)) {
+          setFieldError("customAlias", message);
+        } else if (
+          [
+            "blocked_url_host",
+            "invalid_url",
+            "invalid_url_scheme",
+            "url_too_long"
+          ].includes(result.data?.error?.code)
+        ) {
+          setFieldError("longUrl", message);
+        } else if (result.data?.error?.code === "invalid_expiration") {
+          setFieldError("expiresAt", message);
+        }
+        showCreateValidation(message, "error");
       }
     }
 
@@ -320,50 +610,156 @@
       }
     }
 
-    function openRedirect() {
+    function validateShortCodeAction({ requireApiKey = false } = {}) {
+      const errors = [];
+      clearManagementFieldErrors();
+      if (requireApiKey) {
+        const apiKeyError = validateApiKey();
+        if (apiKeyError) errors.push({ field: "apiKey", message: apiKeyError });
+      }
+      const shortCodeError = validateShortCode();
+      if (shortCodeError) errors.push({ field: "shortCode", message: shortCodeError });
+      return errors;
+    }
+
+    function applyApiResponseFieldErrors(result, fallbackField = "shortCode") {
+      const code = result.data?.error?.code;
+      const message = result.data?.error?.message;
+      if (!code || !message) return;
+      if (code === "unauthorized") {
+        setFieldError("apiKey", message);
+      } else if (["not_found", "gone", "expired"].includes(code)) {
+        setFieldError("shortCode", message);
+      } else if (code === "invalid_expiration") {
+        setFieldError("updateExpiresAt", message);
+      } else {
+        setFieldError(fallbackField, message);
+      }
+    }
+
+    async function openRedirect() {
       const code = getCode();
-      if (!code) return show({ error: "Enter a short code first" });
-      window.open(`/${encodeURIComponent(code)}`, "_blank");
+      const errors = validateShortCodeAction();
+      if (showValidationErrors(errors)) {
+        return;
+      }
+      const availability = await checkAliasAvailability(code);
+      if (availability.reason === "reserved_alias") {
+        const message = availabilityMessage(availability, code);
+        setFieldError("shortCode", message);
+        return;
+      }
+      if (availability.available) {
+        const message = `Short URL was not created for "${code}" yet. Create it first.`;
+        setFieldError("shortCode", message);
+        return;
+      }
+      const metadata = await request(
+        `/api/v1/urls/${encodeURIComponent(code)}`,
+        { headers: apiKeyHeaders() },
+        false
+      );
+      if (!metadata.response.ok) {
+        applyApiResponseFieldErrors(metadata);
+        return;
+      }
+      if (metadata.data.disabled) {
+        setFieldError("shortCode", "Short URL is disabled. Click Enable / update before opening it.");
+        return;
+      }
+      window.open(`/${encodeURIComponent(code)}?_=${Date.now()}`, "_blank");
     }
 
     async function getMetadata() {
       const code = getCode();
-      if (!code) return show({ error: "Enter a short code first" });
-      await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
+      const errors = validateShortCodeAction({ requireApiKey: true });
+      if (showValidationErrors(errors)) {
+        return;
+      }
+      const result = await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
         headers: apiKeyHeaders()
       });
+      if (!result.response.ok) applyApiResponseFieldErrors(result);
     }
 
     async function getAnalytics() {
       const code = getCode();
-      if (!code) return show({ error: "Enter a short code first" });
-      await request(`/api/v1/urls/${encodeURIComponent(code)}/analytics`, {
+      const errors = validateShortCodeAction({ requireApiKey: true });
+      if (showValidationErrors(errors)) {
+        return;
+      }
+      const result = await request(`/api/v1/urls/${encodeURIComponent(code)}/analytics`, {
         headers: apiKeyHeaders()
       });
+      if (!result.response.ok) applyApiResponseFieldErrors(result);
     }
 
     async function updateUrl(disabled) {
       const code = getCode();
-      if (!code) return show({ error: "Enter a short code first" });
+      const errors = validateShortCodeAction({ requireApiKey: true });
+      clearFieldError("updateExpiresAt");
+      clearFieldError("updateTitle");
+      const updateTitle = document.getElementById("updateTitle").value.trim();
+      const titleError = validateTitle(updateTitle);
+      if (titleError) errors.push({ field: "updateTitle", message: titleError });
+      let expires;
+      try {
+        expires = toIsoDateTime("updateExpiresAt", true);
+      } catch (error) {
+        errors.push({ field: "updateExpiresAt", message: error.message });
+      }
+      if (showValidationErrors(errors)) {
+        return;
+      }
       const payload = { disabled };
-      const expires = toIsoDateTime("updateExpiresAt");
-      const title = document.getElementById("updateTitle").value.trim();
       if (expires) payload.expiresAt = expires;
-      if (title) payload.title = title;
-      await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
+      if (updateTitle) payload.title = updateTitle;
+      const result = await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
         method: "PATCH",
         headers: apiKeyHeaders(),
         body: JSON.stringify(payload)
       });
+      if (!result.response.ok) {
+        applyApiResponseFieldErrors(result);
+        setActionStatus(
+          disabled ? "disableStatus" : "updateStatus",
+          result.data?.error?.message || (disabled ? "Disable failed." : "Update failed."),
+          false
+        );
+      } else {
+        clearFieldError("shortCode");
+        setActionStatus(
+          disabled ? "disableStatus" : "updateStatus",
+          updateActionMessage(code, disabled, expires, updateTitle),
+          true
+        );
+      }
     }
 
     async function deleteUrl() {
       const code = getCode();
-      if (!code) return show({ error: "Enter a short code first" });
-      await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
+      const errors = validateShortCodeAction({ requireApiKey: true });
+      if (showValidationErrors(errors)) {
+        return;
+      }
+      const result = await request(`/api/v1/urls/${encodeURIComponent(code)}`, {
         method: "DELETE",
         headers: apiKeyHeaders()
       });
+      if (!result.response.ok) {
+        applyApiResponseFieldErrors(result);
+        setActionStatus("deleteStatus", result.data?.error?.message || "Delete failed.", false);
+        return;
+      }
+      setActionStatus("deleteStatus", `Short URL "${code}" deleted successfully.`, true);
+      document.getElementById("shortCode").value = "";
+      const resultBox = document.getElementById("createdShortUrl");
+      const resultLink = document.getElementById("createdShortUrlLink");
+      if (resultLink.textContent.includes(`/${code}`)) {
+        resultBox.hidden = true;
+        resultLink.href = "#";
+        resultLink.textContent = "";
+      }
     }
 
     async function tryUnsafe(url) {
@@ -383,7 +779,37 @@
       }
     }
 
+    async function loadUiConfig() {
+      try {
+        const response = await fetch("/api/v1/ui-config");
+        if (!response.ok) return;
+        const config = await response.json();
+        if (config.defaultLongUrl) {
+          document.getElementById("longUrl").value = config.defaultLongUrl;
+        }
+        if (config.defaultApiKey) {
+          document.getElementById("apiKey").value = config.defaultApiKey;
+        }
+      } catch (_) {}
+    }
+
     checkHealth();
+    loadUiConfig();
+    ["longUrl", "customAlias", "expiresAt", "title", "tags"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        const validation = validateCreateForm();
+        if (validation.errors.length) {
+          validation.errors.forEach(error => setFieldError(error.field, error.message));
+        }
+        showCreateValidation(
+          validation.errors[0]?.message || "Validation passed.",
+          validation.errors.length ? "error" : "ok"
+        );
+      });
+    });
+    ["apiKey", "shortCode", "updateExpiresAt", "updateTitle"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => clearFieldError(id));
+    });
   </script>
 </body>
 </html>

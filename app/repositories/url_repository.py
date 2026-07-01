@@ -61,3 +61,6 @@ class URLRepository:
         current.deleted_at = utc_now()
         current.updated_at = utc_now()
         return self.store.save_url(current)
+
+    def delete(self, entity: ShortURL) -> bool:
+        return self.store.delete_url(entity.short_code)

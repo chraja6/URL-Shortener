@@ -11,10 +11,12 @@ class AppError(Exception):
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
-    return JSONResponse(
+    response = JSONResponse(
         status_code=exc.status_code,
         content={"error": {"code": exc.code, "message": exc.message, "requestId": request_id}},
     )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def register_error_handlers(app: FastAPI) -> None:

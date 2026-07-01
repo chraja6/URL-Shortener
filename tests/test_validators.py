@@ -40,7 +40,18 @@ def test_rejects_overlong_url() -> None:
 
 @pytest.mark.parametrize(
     "alias",
-    ["api", "docs", "bad/path", "bad.alias", "bad alias", "bad%2falias", "ab", "a" * 65],
+    [
+        "api",
+        "docs",
+        "login-1",
+        "admin_panel",
+        "bad/path",
+        "bad.alias",
+        "bad alias",
+        "bad%2falias",
+        "ab",
+        "a" * 65,
+    ],
 )
 def test_rejects_invalid_aliases(alias: str) -> None:
     with pytest.raises(AppError):

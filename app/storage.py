@@ -15,6 +15,7 @@ from app.entities import ClickEvent, ShortURL
 
 logger = logging.getLogger(__name__)
 MYSQL_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
+PLACEHOLDER_PATTERN = re.compile(r"^<.+>$")
 
 
 class AliasCollisionError(Exception):
@@ -35,6 +36,9 @@ class StorageBackend(Protocol):
         pass
 
     def save_url(self, entity: ShortURL) -> ShortURL:
+        pass
+
+    def delete_url(self, short_code: str) -> bool:
         pass
 
     def record_click_event(
@@ -73,7 +77,7 @@ class JSONFileStore:
 
     def _read_unlocked(self) -> dict[str, Any]:
         try:
-            with self.path.open("r", encoding="utf-8") as handle:
+            with self.path.open("r", encoding="utf-8-sig") as handle:
                 data = json.load(handle)
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"JSON data file is corrupted: {self.path}") from exc
@@ -117,6 +121,21 @@ class JSONFileStore:
         def action(data: dict[str, Any]) -> ShortURL:
             data["urls"][entity.short_code] = entity.to_dict()
             return entity
+
+        return self.transaction(action)
+
+    def delete_url(self, short_code: str) -> bool:
+        def action(data: dict[str, Any]) -> bool:
+            entity = data["urls"].pop(short_code, None)
+            if entity is None:
+                return False
+            short_url_id = entity.get("id")
+            data["clicks"] = [
+                event
+                for event in data["clicks"]
+                if event.get("short_url_id") != short_url_id
+            ]
+            return True
 
         return self.transaction(action)
 
@@ -345,6 +364,14 @@ class MySQLStore:
             connection.commit()
         return entity
 
+    def delete_url(self, short_code: str) -> bool:
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM short_urls WHERE short_code = %s", (short_code,))
+                deleted = cursor.rowcount > 0
+            connection.commit()
+        return deleted
+
     def record_click_event(
         self,
         *,
@@ -414,8 +441,18 @@ def mysql_config_status(config: dict[str, Any]) -> tuple[bool, list[str]]:
     if not mysql_config.get("enabled", False):
         return False, []
     required = ["host", "database", "user", "password"]
-    missing = [field for field in required if not mysql_config.get(field)]
-    return not missing, missing
+    invalid = [
+        field
+        for field in required
+        if not mysql_config.get(field)
+        or PLACEHOLDER_PATTERN.fullmatch(str(mysql_config.get(field)))
+    ]
+    port = mysql_config.get("port", 3306)
+    try:
+        int(port)
+    except (TypeError, ValueError):
+        invalid.append("port")
+    return not invalid, invalid
 
 
 def json_path_from_config(config: dict[str, Any], settings: Settings) -> str:
@@ -435,7 +472,7 @@ def build_storage_backend(settings: Settings) -> StorageBackend:
     mysql_ready, missing = mysql_config_status(config)
     mysql_config = (config.get("storage") or {}).get("mysql") or {}
     if mysql_config.get("enabled") and not mysql_ready:
-        logger.warning(
+        logger.info(
             "MySQL storage configuration is incomplete; falling back to JSON",
             extra={"missing_fields": missing},
         )
@@ -444,13 +481,13 @@ def build_storage_backend(settings: Settings) -> StorageBackend:
             return MySQLStore(mysql_config)
         except Exception as exc:
             logger.warning(
-                "MySQL storage is unavailable; falling back to JSON",
+                "MySQL storage is unavailable; falling back to JSON. Reason: %s",
+                exc,
                 extra={
                     "host": mysql_config.get("host"),
                     "database": mysql_config.get("database"),
                     "fallback_file": json_path,
                 },
-                exc_info=exc,
             )
     return JSONFileStore(json_path)
 

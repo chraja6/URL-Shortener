@@ -6,7 +6,13 @@ from fastapi.responses import FileResponse, RedirectResponse
 
 from app.config import Settings, get_settings
 from app.errors import AppError
-from app.schemas import AnalyticsResponse, URLCreate, URLResponse, URLUpdate
+from app.schemas import (
+    AliasAvailabilityResponse,
+    AnalyticsResponse,
+    URLCreate,
+    URLResponse,
+    URLUpdate,
+)
 from app.security.auth import require_api_key
 from app.security.rate_limit import enforce_rate_limit
 from app.services.analytics_service import AnalyticsService
@@ -61,6 +67,15 @@ def create_short_url(
 ) -> URLResponse:
     enforce_rate_limit(request, "create", settings.rate_limit_create_per_minute, settings)
     return URLService(store, settings).create_url(payload)
+
+
+@router.get("/api/v1/aliases/{alias}/availability", response_model=AliasAvailabilityResponse)
+def check_alias_availability(
+    alias: str,
+    store: StorageBackend = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+) -> AliasAvailabilityResponse:
+    return URLService(store, settings).check_alias_availability(alias)
 
 
 @router.get(
@@ -135,6 +150,14 @@ def ready(store: StorageBackend = Depends(get_store)) -> dict[str, str]:
     return {"status": "ready"}
 
 
+@router.get("/api/v1/ui-config", include_in_schema=False)
+def ui_config(settings: Settings = Depends(get_settings)) -> dict[str, str]:
+    config = {"defaultLongUrl": settings.ui_default_long_url}
+    if settings.ui_prefill_api_key and settings.app_env.lower() != "prod":
+        config["defaultApiKey"] = next(iter(settings.api_key_set), "")
+    return config
+
+
 @router.get("/", include_in_schema=False)
 def root_ui() -> FileResponse:
     return ui()
@@ -163,4 +186,6 @@ def redirect_short_url(
         _client_ip(request),
         settings,
     )
-    return RedirectResponse(url=entity.long_url, status_code=302)
+    response = RedirectResponse(url=entity.long_url, status_code=302)
+    response.headers["Cache-Control"] = "no-store"
+    return response

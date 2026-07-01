@@ -50,6 +50,14 @@ class URLResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
 
+class AliasAvailabilityResponse(BaseModel):
+    alias: str
+    available: bool
+    reason: Optional[str] = None
+    message: str
+    suggestions: list[str]
+
+
 class RecentClick(BaseModel):
     clicked_at: datetime = Field(alias="clickedAt")
     referrer: Optional[str] = None

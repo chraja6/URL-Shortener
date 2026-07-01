@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 import app.storage as storage
-from app.config import Settings
+import scripts.storage_preflight as storage_preflight
+from app.config import Settings, load_settings
 from app.entities import ShortURL
 from app.storage import (
     AliasCollisionError,
@@ -227,6 +228,12 @@ storage:
     assert backend.path == tmp_path / "forced.json"
 
 
+def test_force_json_storage_accepts_windows_batch_whitespace() -> None:
+    settings = Settings(FORCE_JSON_STORAGE="true ")
+
+    assert settings.force_json_storage is True
+
+
 @pytest.mark.parametrize(
     "yaml_body",
     [
@@ -264,6 +271,18 @@ def test_missing_yaml_uses_json_fallback(tmp_path) -> None:
     assert backend.ping() is True
 
 
+def test_json_store_reads_utf8_bom_file(tmp_path) -> None:
+    data_file = tmp_path / "url_shortener.json"
+    data_file.write_text(
+        '{\n  "clicks": [],\n  "next_click_id": 1,\n  "urls": {}\n}\n',
+        encoding="utf-8-sig",
+    )
+
+    store = JSONFileStore(str(data_file))
+
+    assert store.ping() is True
+
+
 def test_invalid_yaml_mapping_raises_configuration_error(tmp_path) -> None:
     config_path = write_yaml(tmp_path / "storage.yaml", "- not\n- a\n- mapping\n")
 
@@ -288,11 +307,149 @@ def test_mysql_config_status_reports_missing_required_fields() -> None:
     assert missing == ["user", "password"]
 
 
+def test_mysql_config_status_treats_placeholders_as_incomplete() -> None:
+    ready, missing = mysql_config_status(
+        {
+            "storage": {
+                "mysql": {
+                    "enabled": True,
+                    "host": "<host_name>",
+                    "port": "<port>",
+                    "database": "url_shortener",
+                    "user": "<db_uname>",
+                    "password": "<db_pwd>",
+                }
+            }
+        }
+    )
+
+    assert ready is False
+    assert missing == ["host", "user", "password", "port"]
+
+
+def test_preflight_returns_prompt_code_for_placeholder_mysql_config(tmp_path, monkeypatch) -> None:
+    config_path = write_yaml(
+        tmp_path / "storage.yaml",
+        """
+storage:
+  mysql:
+    enabled: true
+    host: <host_name>
+    port: <port>
+    database: url_shortener
+    user: <db_uname>
+    password: <db_pwd>
+""",
+    )
+    monkeypatch.setattr(storage_preflight.sys, "argv", ["storage_preflight.py", str(config_path)])
+
+    assert storage_preflight.main() == 4
+
+
 def test_json_path_from_yaml_overrides_environment_default(tmp_path) -> None:
     settings = Settings(DATA_FILE=str(tmp_path / "env.json"))
     config = {"storage": {"json": {"file": str(tmp_path / "yaml.json")}}}
 
     assert json_path_from_config(config, settings) == str(tmp_path / "yaml.json")
+
+
+def test_settings_loads_application_values_from_yaml(tmp_path, monkeypatch) -> None:
+    config_path = write_yaml(
+        tmp_path / "storage.yaml",
+        """
+app:
+  name: YAML URL Shortener
+  env: prod
+  base_url: https://short.example
+server:
+  host: 127.0.0.1
+  port: 9000
+security:
+  api_keys:
+    - yaml-key
+  ip_hash_secret: yaml-secret
+  cors_allowed_origins:
+    - https://app.example
+  max_request_bytes: 4096
+validation:
+  url_max_length: 1024
+  alias_min_length: 4
+  alias_max_length: 32
+  code_length: 9
+  code_retry_limit: 11
+rate_limits:
+  create_per_minute: 12
+  analytics_per_minute: 13
+  redirect_per_minute: 14
+ui:
+  default_long_url: https://example.org/default
+storage:
+  json:
+    file: ./data/custom.json
+  mysql:
+    enabled: false
+""",
+    )
+    monkeypatch.setenv("APP_CONFIG_PATH", str(config_path))
+
+    settings = load_settings()
+
+    assert settings.app_name == "YAML URL Shortener"
+    assert settings.app_env == "prod"
+    assert settings.base_url == "https://short.example"
+    assert settings.app_host == "127.0.0.1"
+    assert settings.app_port == 9000
+    assert settings.data_file == "./data/custom.json"
+    assert settings.api_key_set == {"yaml-key"}
+    assert settings.ip_hash_secret == "yaml-secret"  # noqa: S105
+    assert settings.cors_origins == ["https://app.example"]
+    assert settings.max_request_bytes == 4096
+    assert settings.url_max_length == 1024
+    assert settings.alias_min_length == 4
+    assert settings.alias_max_length == 32
+    assert settings.code_length == 9
+    assert settings.code_retry_limit == 11
+    assert settings.rate_limit_create_per_minute == 12
+    assert settings.rate_limit_analytics_per_minute == 13
+    assert settings.rate_limit_redirect_per_minute == 14
+    assert settings.ui_default_long_url == "https://example.org/default"
+
+
+def test_environment_overrides_yaml_settings(tmp_path, monkeypatch) -> None:
+    config_path = write_yaml(
+        tmp_path / "storage.yaml",
+        """
+app:
+  base_url: https://yaml.example
+security:
+  api_keys:
+    - yaml-key
+  ip_hash_secret: yaml-secret
+storage:
+  json:
+    file: ./data/yaml.json
+  mysql:
+    enabled: false
+""",
+    )
+    monkeypatch.setenv("APP_CONFIG_PATH", str(config_path))
+    monkeypatch.setenv("BASE_URL", "https://env.example")
+    monkeypatch.setenv("API_KEYS", "env-key")
+    monkeypatch.setenv("IP_HASH_SECRET", "env-secret")
+
+    settings = load_settings()
+
+    assert settings.base_url == "https://env.example"
+    assert settings.api_key_set == {"env-key"}
+    assert settings.ip_hash_secret == "env-secret"  # noqa: S105
+
+
+def test_prod_settings_reject_local_default_secrets() -> None:
+    with pytest.raises(ValueError, match="API_KEYS"):
+        Settings(APP_ENV="prod", API_KEYS="dev-local-key", IP_HASH_SECRET="prod-secret")
+
+    with pytest.raises(ValueError, match="IP_HASH_SECRET"):
+        Settings(APP_ENV="prod", API_KEYS="prod-key", IP_HASH_SECRET="dev-change-me")
 
 
 def test_mysql_store_persists_urls_and_clicks_with_driver_adapter(monkeypatch) -> None:

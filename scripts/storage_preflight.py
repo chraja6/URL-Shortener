@@ -6,6 +6,7 @@ import pymysql
 import yaml
 
 MYSQL_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
+PLACEHOLDER_PATTERN = re.compile(r"^<.+>$")
 
 
 def load_config(path: str) -> dict:
@@ -34,11 +35,21 @@ def main() -> int:
         return 0
 
     required = ["host", "database", "user", "password"]
-    missing = [field for field in required if not mysql_config.get(field)]
-    if missing:
-        print(f"MySQL configuration is incomplete: missing {', '.join(missing)}.")
-        print("JSON storage will be used.")
-        return 0
+    invalid = [
+        field
+        for field in required
+        if not mysql_config.get(field)
+        or PLACEHOLDER_PATTERN.fullmatch(str(mysql_config.get(field)))
+    ]
+    try:
+        port = int(mysql_config.get("port", 3306))
+    except (TypeError, ValueError):
+        invalid.append("port")
+
+    if invalid:
+        print("MySQL database details are not configured completely.")
+        print(f"Missing or placeholder values: {', '.join(invalid)}.")
+        return 4
 
     database = str(mysql_config["database"])
     if not MYSQL_IDENTIFIER_PATTERN.fullmatch(database):
@@ -48,7 +59,7 @@ def main() -> int:
     try:
         connection = pymysql.connect(
             host=mysql_config["host"],
-            port=int(mysql_config.get("port", 3306)),
+            port=port,
             user=mysql_config["user"],
             password=mysql_config["password"],
             charset="utf8mb4",

@@ -353,6 +353,45 @@ def test_json_path_from_yaml_overrides_environment_default(tmp_path) -> None:
     assert json_path_from_config(config, settings) == str(tmp_path / "yaml.json")
 
 
+def test_storage_environment_overrides_yaml_values(tmp_path, monkeypatch) -> None:
+    config_path = write_yaml(
+        tmp_path / "storage.yaml",
+        """
+storage:
+  json:
+    file: yaml.json
+  mysql:
+    enabled: false
+    host: yaml-host
+    port: 3306
+    database: yaml_database
+    user: yaml_user
+    password: yaml_password
+""",
+    )
+    monkeypatch.setenv("STORAGE_JSON_FILE", str(tmp_path / "env.json"))
+    monkeypatch.setenv("STORAGE_MYSQL_ENABLED", "true")
+    monkeypatch.setenv("STORAGE_MYSQL_HOST", "mysql")
+    monkeypatch.setenv("STORAGE_MYSQL_PORT", "3307")
+    monkeypatch.setenv("STORAGE_MYSQL_DATABASE", "env_database")
+    monkeypatch.setenv("STORAGE_MYSQL_USER", "env_user")
+    monkeypatch.setenv("STORAGE_MYSQL_PASSWORD", "env_password")
+    monkeypatch.setenv("STORAGE_MYSQL_CONNECT_TIMEOUT", "12")
+
+    config = load_storage_yaml(str(config_path))
+
+    assert config["storage"]["json"]["file"] == str(tmp_path / "env.json")
+    assert config["storage"]["mysql"] == {
+        "enabled": True,
+        "host": "mysql",
+        "port": "3307",
+        "database": "env_database",
+        "user": "env_user",
+        "password": "env_password",
+        "connect_timeout": "12",
+    }
+
+
 def test_settings_loads_application_values_from_yaml(tmp_path, monkeypatch) -> None:
     config_path = write_yaml(
         tmp_path / "storage.yaml",

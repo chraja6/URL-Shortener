@@ -2,7 +2,7 @@
 
 This is a secure URL shortener prototype that runs as a normal FastAPI application. It supports two storage backends selected from `storage.yaml`: MySQL when a complete enabled database configuration is present, or JSON file storage as the default fallback. Swagger/OpenAPI and a built-in browser UI are included for testing.
 
-FastAPI was chosen because it keeps the service compact, reviewable, and easy to run from Command Prompt. JSON storage was chosen instead of CSV because the app stores nested link metadata, tags, and click analytics.
+FastAPI was chosen because it keeps the service compact, reviewable, and easy to run locally or in a container. JSON storage was chosen instead of CSV because the app stores nested link metadata, tags, and click analytics.
 
 ## Features
 
@@ -18,12 +18,16 @@ FastAPI was chosen because it keeps the service compact, reviewable, and easy to
 
 ## Software Requirements
 
-Install these before running the application:
+For the most platform-independent setup, install:
 
-- Windows 10 or Windows 11.
-- Python 3.11 or later.
-- Command Prompt, PowerShell, or Git Bash.
+- Docker Desktop or another Docker Engine with Docker Compose.
 - Microsoft Edge, Google Chrome, or another modern browser.
+
+For direct local development without Docker, install:
+
+- Windows, macOS, or Linux.
+- Python 3.11 or later.
+- Command Prompt, PowerShell, Terminal, or Git Bash.
 - Git, if you want to clone, commit, or push the project.
 
 Required Python packages are installed from `requirements.txt`:
@@ -36,19 +40,44 @@ Required Python packages are installed from `requirements.txt`:
 - cryptography: required by MySQL 8 authentication.
 - pytest, httpx, ruff, coverage: testing, API test client, linting, and coverage tools.
 
-Optional software:
+Optional software for direct local development:
 
 - MySQL Server 8.x: required only if using MySQL storage.
 - MySQL Workbench: optional UI tool for viewing MySQL databases and tables.
-- Docker Desktop: not required for this app. The app runs directly from Command Prompt.
+
+Docker is now the recommended cross-platform runner. The app can still run
+directly from the host machine when you prefer that workflow.
 
 ## Install
 
-```cmd
-cd /d C:\Users\Poornachandar\Downloads\URL_Shortener
-python -m pip install -r requirements.txt
-copy .env.example .env
+Docker option:
+
+```sh
+docker compose up --build
 ```
+
+Open:
+
+- Test UI: http://localhost:8000/ui
+- Swagger: http://localhost:8000/docs
+- Health: http://localhost:8000/health
+
+This uses JSON file storage persisted in a Docker volume. To run the Docker
+stack with MySQL instead:
+
+```sh
+docker compose --profile mysql up --build app-mysql
+```
+
+Direct Python option:
+
+```sh
+cd URL-Shortener
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+On Windows Command Prompt, use `copy .env.example .env` instead of `cp`.
 
 Edit `storage.yaml` for ConfigMap-style application settings. Environment variables
 override YAML and are the preferred way to supply Secret values in production.
@@ -59,19 +88,24 @@ override YAML and are the preferred way to supply Secret values in production.
 - `PORT` / `APP_HOST`: runner bind settings.
 - `API_KEYS`: comma-separated API keys. Use a Secret in production.
 - `IP_HASH_SECRET`: analytics IP hashing secret. Use a Secret in production.
+- `STORAGE_JSON_FILE`: optional JSON storage path override.
+- `STORAGE_MYSQL_ENABLED`, `STORAGE_MYSQL_HOST`, `STORAGE_MYSQL_PORT`,
+  `STORAGE_MYSQL_DATABASE`, `STORAGE_MYSQL_USER`,
+  `STORAGE_MYSQL_PASSWORD`, `STORAGE_MYSQL_CONNECT_TIMEOUT`: optional MySQL
+  storage overrides, useful for Docker and deployment platforms.
 
 Example production override:
 
-```cmd
-set APP_CONFIG_PATH=C:\app\config\storage.yaml
-set API_KEYS=replace-with-long-random-key
-set IP_HASH_SECRET=replace-with-long-random-secret
-set BASE_URL=https://short.example.com
+```sh
+export APP_CONFIG_PATH=/app/config/storage.yaml
+export API_KEYS=replace-with-long-random-key
+export IP_HASH_SECRET=replace-with-long-random-secret
+export BASE_URL=https://short.example.com
 ```
 
-## Run From Command Prompt
+## Run Directly
 
-For step-by-step usage, see [user-guide.md](C:/Users/Poornachandar/Downloads/URL_Shortener/docs/user-guide.md).
+For step-by-step usage, see [user-guide.md](docs/user-guide.md).
 
 One-click Windows option:
 
@@ -79,7 +113,13 @@ One-click Windows option:
 run_app.bat
 ```
 
-Or double-click [run_app.bat](C:/Users/Poornachandar/Downloads/URL_Shortener/run_app.bat). It installs dependencies, stops anything already listening on port `8000`, starts the service, and opens the UI.
+Or double-click [run_app.bat](run_app.bat). It installs dependencies, stops anything already listening on port `8000`, starts the service, and opens the UI.
+
+macOS/Linux option:
+
+```sh
+./run_app.sh
+```
 
 If MySQL is enabled but the hostname, username, password, or server availability is wrong, the runner will ask:
 
@@ -91,11 +131,11 @@ Choose `Y` to launch with JSON storage, or `N` to stop, update `storage.yaml`, a
 
 Manual option:
 
-```cmd
-cd /d C:\Users\Poornachandar\Downloads\URL_Shortener
-set DATA_FILE=./data/url_shortener.json
-set API_KEYS=dev-local-key
-set BASE_URL=http://localhost:8000
+```sh
+cd URL-Shortener
+export DATA_FILE=./data/url_shortener.json
+export API_KEYS=dev-local-key
+export BASE_URL=http://localhost:8000
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -117,7 +157,7 @@ python -m ruff check .
 
 Current validation result:
 
-- `python -m pytest`: 52 passed.
+- `python -m pytest`: 73 passed.
 - `python -m ruff check .`: all checks passed.
 - `python -m coverage report -m`: 93% total coverage.
 
@@ -168,7 +208,7 @@ curl -X DELETE http://localhost:8000/api/v1/urls/docs_demo -H "X-API-Key: dev-lo
 
 ## Storage Configuration
 
-Storage is selected from [storage.yaml](C:/Users/Poornachandar/Downloads/URL_Shortener/storage.yaml).
+Storage is selected from [storage.yaml](storage.yaml).
 
 The same YAML can also carry non-secret application configuration:
 
@@ -204,7 +244,7 @@ ui:
 ```
 
 Keep `API_KEYS` and `IP_HASH_SECRET` in a Secret or environment variables for production.
-See [deployment-config.md](C:/Users/Poornachandar/Downloads/URL_Shortener/docs/deployment-config.md)
+See [deployment-config.md](docs/deployment-config.md)
 for a ConfigMap and Secret example.
 
 Default JSON mode:

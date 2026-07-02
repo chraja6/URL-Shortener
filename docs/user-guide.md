@@ -12,24 +12,31 @@
 
 ## Start The Application
 
-- Open Command Prompt.
-- Go to the application folder:
+- Open a terminal.
+- Go to the application folder.
+- Recommended cross-platform option:
 
-```cmd
-cd /d C:\Users\Poornachandar\Downloads\Github\URL-Shortener
+```sh
+docker compose up --build
 ```
 
-- Run:
+- Windows direct-run option:
 
 ```cmd
 run_app.bat
 ```
 
-- The application opens automatically.
-- If it does not open, use:
+- macOS/Linux direct-run option:
+
+```sh
+./run_app.sh
+```
+
+- With Docker, open the application manually. With the direct-run scripts, it opens automatically.
+- Use:
 
 ```text
-http://127.0.0.1:8000/ui
+http://localhost:8000/ui
 ```
 
 ## Main Pages

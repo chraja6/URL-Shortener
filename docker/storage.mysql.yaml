@@ -1,0 +1,44 @@
+app:
+  name: AI-Assisted URL Shortener
+  env: local
+  base_url: http://localhost:8000
+
+server:
+  host: 0.0.0.0
+  port: 8000
+
+security:
+  api_keys:
+    - dev-local-key
+  ip_hash_secret: dev-change-me
+  cors_allowed_origins: []
+  max_request_bytes: 8192
+
+validation:
+  url_max_length: 2048
+  alias_min_length: 3
+  alias_max_length: 64
+  code_length: 7
+  code_retry_limit: 8
+
+rate_limits:
+  create_per_minute: 30
+  analytics_per_minute: 60
+  redirect_per_minute: 120
+
+ui:
+  default_long_url: https://example.com/docs?source=ui
+  prefill_api_key: true
+
+storage:
+  json:
+    enabled: true
+    file: /app/data/url_shortener.json
+  mysql:
+    enabled: true
+    host: mysql
+    port: 3306
+    database: url_shortener
+    user: app_user
+    password: app-local-password
+    connect_timeout: 10

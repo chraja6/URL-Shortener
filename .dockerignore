@@ -1,0 +1,11 @@
+.git
+.coverage
+.env
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+data/*.json
+docs/*.docx
+docs/*.pdf
+target-smoke.log

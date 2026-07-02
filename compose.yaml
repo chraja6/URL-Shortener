@@ -1,0 +1,66 @@
+services:
+  app:
+    build: .
+    image: url-shortener:local
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      APP_CONFIG_PATH: /app/config/storage.yaml
+      STORAGE_CONFIG_PATH: /app/config/storage.yaml
+      DATA_FILE: /app/data/url_shortener.json
+      FORCE_JSON_STORAGE: "true"
+      BASE_URL: "http://localhost:${PORT:-8000}"
+      API_KEYS: "${API_KEYS:-dev-local-key}"
+      IP_HASH_SECRET: "${IP_HASH_SECRET:-dev-change-me}"
+    volumes:
+      - url_shortener_data:/app/data
+      - ./docker/storage.json.yaml:/app/config/storage.yaml:ro
+
+  app-mysql:
+    profiles:
+      - mysql
+    build: .
+    image: url-shortener:local
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      APP_CONFIG_PATH: /app/config/storage.yaml
+      STORAGE_CONFIG_PATH: /app/config/storage.yaml
+      FORCE_JSON_STORAGE: "false"
+      BASE_URL: "http://localhost:${PORT:-8000}"
+      API_KEYS: "${API_KEYS:-dev-local-key}"
+      IP_HASH_SECRET: "${IP_HASH_SECRET:-dev-change-me}"
+      STORAGE_MYSQL_ENABLED: "true"
+      STORAGE_MYSQL_HOST: mysql
+      STORAGE_MYSQL_PORT: "3306"
+      STORAGE_MYSQL_DATABASE: url_shortener
+      STORAGE_MYSQL_USER: app_user
+      STORAGE_MYSQL_PASSWORD: "${MYSQL_PASSWORD:-app-local-password}"
+      STORAGE_MYSQL_CONNECT_TIMEOUT: "10"
+    volumes:
+      - ./docker/storage.mysql.yaml:/app/config/storage.yaml:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    profiles:
+      - mysql
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root-local-password}"
+      MYSQL_DATABASE: url_shortener
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-app-local-password}"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uapp_user -p$${MYSQL_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  url_shortener_data:
+  mysql_data:

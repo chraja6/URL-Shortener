@@ -47,6 +47,7 @@ Use environment variables or platform Secrets for secret values:
 ```text
 API_KEYS=<comma-separated-random-api-keys>
 IP_HASH_SECRET=<long-random-secret>
+STORAGE_MYSQL_PASSWORD=<database-password>
 ```
 
 At runtime, set:
@@ -59,3 +60,28 @@ STORAGE_CONFIG_PATH=/app/config/storage.yaml
 Environment variables override YAML values. This lets a deployment pipeline keep
 safe defaults in the repo while injecting production credentials from a secure
 secret store.
+
+Container startup:
+
+```sh
+docker compose up --build
+```
+
+Optional MySQL-backed local stack:
+
+```sh
+docker compose --profile mysql up --build app-mysql
+```
+
+Storage-specific environment overrides are also supported:
+
+```text
+STORAGE_JSON_FILE=/app/data/url_shortener.json
+STORAGE_MYSQL_ENABLED=true
+STORAGE_MYSQL_HOST=mysql
+STORAGE_MYSQL_PORT=3306
+STORAGE_MYSQL_DATABASE=url_shortener
+STORAGE_MYSQL_USER=app_user
+STORAGE_MYSQL_PASSWORD=<database-password>
+STORAGE_MYSQL_CONNECT_TIMEOUT=10
+```

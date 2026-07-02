@@ -428,12 +428,48 @@ def load_storage_yaml(path: str) -> dict[str, Any]:
     config_path = Path(path)
     if not config_path.exists():
         logger.info("Storage YAML not found; using JSON storage", extra={"path": str(config_path)})
-        return {}
+        return apply_storage_env_overrides({})
     with config_path.open("r", encoding="utf-8") as handle:
         loaded = yaml.safe_load(handle) or {}
     if not isinstance(loaded, dict):
         raise StorageConfigurationError("Storage YAML must contain a mapping")
-    return loaded
+    return apply_storage_env_overrides(loaded)
+
+
+def _env_bool(value: str) -> bool:
+    return value.strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def apply_storage_env_overrides(config: dict[str, Any]) -> dict[str, Any]:
+    storage_config = dict(config.get("storage") or {})
+    json_config = dict(storage_config.get("json") or {})
+    mysql_config = dict(storage_config.get("mysql") or {})
+
+    if json_file := os.getenv("STORAGE_JSON_FILE"):
+        json_config["file"] = json_file
+
+    mysql_overrides = {
+        "STORAGE_MYSQL_HOST": "host",
+        "STORAGE_MYSQL_PORT": "port",
+        "STORAGE_MYSQL_DATABASE": "database",
+        "STORAGE_MYSQL_USER": "user",
+        "STORAGE_MYSQL_PASSWORD": "password",
+        "STORAGE_MYSQL_CONNECT_TIMEOUT": "connect_timeout",
+    }
+    for env_name, config_key in mysql_overrides.items():
+        if value := os.getenv(env_name):
+            mysql_config[config_key] = value
+
+    if enabled := os.getenv("STORAGE_MYSQL_ENABLED"):
+        mysql_config["enabled"] = _env_bool(enabled)
+
+    if json_config:
+        storage_config["json"] = json_config
+    if mysql_config:
+        storage_config["mysql"] = mysql_config
+    if storage_config:
+        return {**config, "storage": storage_config}
+    return config
 
 
 def mysql_config_status(config: dict[str, Any]) -> tuple[bool, list[str]]:
